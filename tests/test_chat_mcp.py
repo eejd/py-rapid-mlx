@@ -26,19 +26,15 @@ from rapid_mlx.mcp.types import MCPServerConfig, MCPTransport
 
 
 class _FakeResult:
-    def __init__(self, name: str, arguments: dict, *, snake_case: bool = False):
+    def __init__(self, name: str, arguments: dict):
         self.name = name
         self.arguments = arguments
-        is_error = bool(arguments.get("is_error"))
-        if snake_case:
-            self.is_error = is_error
-        else:
-            self.isError = is_error
+        self.is_error = bool(arguments.get("is_error"))
 
     def model_dump(self, **_kwargs):
         return {
             "content": [{"type": "text", "text": f"{self.name}:{self.arguments}"}],
-            "isError": bool(getattr(self, "is_error", getattr(self, "isError", False))),
+            "isError": self.is_error,
         }
 
 
@@ -67,7 +63,6 @@ class _FakeSessionGroup:
     max_active_calls = 0
     active_calls_by_server: dict[str, int] = {}
     max_active_calls_by_server: dict[str, int] = {}
-    snake_case_fields = False
 
     def __init__(self, component_name_hook):
         self._name_hook = component_name_hook
@@ -106,11 +101,10 @@ class _FakeSessionGroup:
             if tool_name == "lookup"
             else {"type": "object"}
         )
-        schema_field = "input_schema" if self.snake_case_fields else "inputSchema"
         self.tools[full_name] = SimpleNamespace(
             name=tool_name,
             description=f"{label} tool",
-            **{schema_field: schema},
+            input_schema=schema,
         )
 
     async def call_tool(self, name, arguments):
@@ -139,11 +133,7 @@ class _FakeSessionGroup:
                     self.call_cancelled.set()
             if arguments.get("raise"):
                 raise RuntimeError("tool exploded")
-            return _FakeResult(
-                name,
-                arguments,
-                snake_case=self.snake_case_fields,
-            )
+            return _FakeResult(name, arguments)
         finally:
             type(self).active_calls -= 1
             type(self).active_calls_by_server[server_name] -= 1
@@ -163,7 +153,6 @@ def _fake_sdk_group(monkeypatch):
     _FakeSessionGroup.max_active_calls = 0
     _FakeSessionGroup.active_calls_by_server = {}
     _FakeSessionGroup.max_active_calls_by_server = {}
-    _FakeSessionGroup.snake_case_fields = False
     monkeypatch.setattr(
         mcp.client.session_group,
         "ClientSessionGroup",
@@ -231,8 +220,7 @@ def test_runtime_uses_sdk_groups_for_multiple_servers(tmp_path):
         runtime.execute_tool_calls([])
 
 
-def test_runtime_accepts_mcp2_snake_case_tool_models(tmp_path):
-    _FakeSessionGroup.snake_case_fields = True
+def test_runtime_reads_sdk2_tool_models(tmp_path):
     path = _write_config(
         tmp_path,
         {"alpha": {"command": "python3", "args": ["alpha", "lookup"]}},

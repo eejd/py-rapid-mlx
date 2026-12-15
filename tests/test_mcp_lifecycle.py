@@ -114,7 +114,16 @@ def test_real_manager_stdio_lifecycle(tmp_path):
         asyncio.run(main())
         print("DOGFOOD_OK")
     """)
-    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+    import mcp
+
+    # The child must import the same SDK as this process, not whatever is installed.
+    sdk_root = str(Path(mcp.__file__).resolve().parents[1])
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join(
+            [sdk_root, str(Path(__file__).resolve().parents[1])]
+        ),
+    }
     result = subprocess.run(
         [sys.executable, "-c", parent, str(child), str(tmp_path / "pids")],
         capture_output=True,
@@ -323,7 +332,9 @@ async def test_sse_sdk_contexts_unwind_on_shutdown(monkeypatch, shutdown):
     events = []
     read, write = object(), object()
     session = SimpleNamespace(
-        initialize=AsyncMock(return_value=SimpleNamespace()),
+        initialize=AsyncMock(
+            return_value=SimpleNamespace(protocol_version="2025-11-25", server_info=None)
+        ),
         list_tools=AsyncMock(return_value=SimpleNamespace(tools=[])),
     )
 
