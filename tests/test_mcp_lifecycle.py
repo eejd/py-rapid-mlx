@@ -120,7 +120,9 @@ def test_real_manager_stdio_lifecycle(tmp_path):
     sdk_root = str(Path(mcp.__file__).resolve().parents[1])
     env = {
         **os.environ,
-        "PYTHONPATH": os.pathsep.join([sdk_root, str(Path(__file__).resolve().parents[1])]),
+        "PYTHONPATH": os.pathsep.join(
+            [sdk_root, str(Path(__file__).resolve().parents[1])]
+        ),
     }
     result = subprocess.run(
         [sys.executable, "-c", parent, str(child), str(tmp_path / "pids")],
