@@ -1,19 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Regression tests for the mcp SDK camelCase→snake_case rename (rapid-desktop#604).
 
-mcp 1.x exposed model fields in camelCase (``protocolVersion``, ``inputSchema``,
-``isError``); mcp 2.0 renamed the Python attributes to snake_case. The dev/CI
-env resolves mcp 1.x, but a fresh sidecar build resolved ``mcp>=1.9.3`` to
-mcp 2.0 — so ``rapid_mlx/mcp/client.py`` reading camelCase raised
-``AttributeError`` mid-handshake and every configured MCP server reported
-**0 tools**. The pre-existing MCP tests all fake the SDK, so the skew slipped
-through.
-
-The first three tests are **version-independent**: they simulate mcp-2.0
-snake_case-only SDK objects directly, so they fail against the old camelCase
-code regardless of which mcp version is installed (i.e. they catch the bug on
-CI's mcp 1.x too). The last is a real end-to-end stdio round-trip against the
-actually-installed SDK.
+mcp 2.x exposes typed model fields in snake_case (``protocol_version``,
+``input_schema``, ``is_error``); JSON wire keys keep their camelCase spelling.
+The client reads the SDK attributes directly. The first two tests use SDK-shaped
+objects; the last is a real end-to-end stdio round-trip against the installed
+SDK.
 """
 
 from __future__ import annotations
@@ -24,31 +16,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from rapid_mlx.mcp.client import MCPClient, _sdk_attr
+from rapid_mlx.mcp.client import MCPClient
 from rapid_mlx.mcp.types import MCPServerConfig, MCPTransport
 
 # --- helper compat shim -----------------------------------------------------
-
-
-def test_sdk_attr_prefers_snake_then_camel_then_default():
-    snake_only = SimpleNamespace(protocol_version="2025-11-25")  # mcp>=2.0 shape
-    camel_only = SimpleNamespace(protocolVersion="2024-11-05")  # mcp<2.0 shape
-    both = SimpleNamespace(protocol_version="new", protocolVersion="old")
-    neither = SimpleNamespace()
-
-    assert _sdk_attr(snake_only, "protocol_version", "protocolVersion") == "2025-11-25"
-    assert _sdk_attr(camel_only, "protocol_version", "protocolVersion") == "2024-11-05"
-    # snake_case (mcp 2.0) wins when both are present
-    assert _sdk_attr(both, "protocol_version", "protocolVersion") == "new"
-    assert _sdk_attr(neither, "protocol_version", "protocolVersion") is None
-    assert _sdk_attr(neither, "input_schema", "inputSchema", {}) == {}
-    # falsy-but-present values are returned as-is, not swallowed by the default
-    assert (
-        _sdk_attr(SimpleNamespace(is_error=False), "is_error", "isError", True) is False
-    )
-
-
-# --- version-independent regression guards (simulate mcp 2.0 snake_case) ----
 
 
 class _FakeSession:

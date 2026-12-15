@@ -22,25 +22,6 @@ from .types import (
 logger = logging.getLogger(__name__)
 
 
-def _sdk_attr(obj: Any, snake: str, camel: str, default: Any = None) -> Any:
-    """Read an mcp SDK model attribute across the SDK's camelCase→snake_case rename.
-
-    mcp 1.x exposed model fields in camelCase (``protocolVersion``,
-    ``inputSchema``, ``isError``); mcp 2.0 renamed the Python attributes to
-    snake_case (``protocol_version``, ``input_schema``, ``is_error``) and kept
-    camelCase only as a serialization alias. Reading the wrong name raises
-    ``AttributeError`` — which previously aborted the initialize handshake and
-    left every configured server with 0 tools (rapid-desktop#604), because the
-    dev/CI env pinned mcp 1.x while a fresh sidecar build resolved mcp 2.0.
-    Try snake_case first (mcp>=2.0), then camelCase (mcp<2.0), then ``default``.
-    """
-    sentinel = object()
-    value = getattr(obj, snake, sentinel)
-    if value is sentinel:
-        value = getattr(obj, camel, sentinel)
-    return default if value is sentinel else value
-
-
 class MCPClient:
     """
     Client for connecting to a single MCP server.
@@ -323,10 +304,10 @@ class MCPClient:
 
         # Initialize with capabilities
         result = await self._session.initialize()
-        server_info = _sdk_attr(result, "server_info", "serverInfo")
+        server_info = result.server_info
         logger.debug(
             f"MCP server '{self.name}' initialized: "
-            f"protocol={_sdk_attr(result, 'protocol_version', 'protocolVersion')}, "
+            f"protocol={result.protocol_version}, "
             f"server={server_info.name if server_info else 'unknown'}"
         )
 
@@ -344,7 +325,7 @@ class MCPClient:
                     server_name=self.name,
                     name=tool.name,
                     description=tool.description or "",
-                    input_schema=_sdk_attr(tool, "input_schema", "inputSchema", {}),
+                    input_schema=tool.input_schema or {},
                 )
                 self._tools.append(mcp_tool)
                 logger.debug(f"Discovered tool: {mcp_tool.full_name}")
@@ -433,7 +414,7 @@ class MCPClient:
             return MCPToolResult(
                 tool_name=tool_name,
                 content=content,
-                is_error=bool(_sdk_attr(result, "is_error", "isError", False)),
+                is_error=bool(result.is_error),
             )
 
         except asyncio.TimeoutError:
